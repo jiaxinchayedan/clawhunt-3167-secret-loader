@@ -1,0 +1,50 @@
+# md5 一致性核对（第三轮：泄漏扫描覆盖面补齐后，2026-12-13）
+# 远程：ssh default，cd /root/clawhunt-3167/repo && md5sum <19 个文件>
+# 本地：Python hashlib.md5（D\repo 下同名文件）
+# 本轮新增纳入：app/__init__.py、app/core/__init__.py、.gitignore（上一轮只覆盖 16 个文件）
+
+## 远程 md5sum (/root/clawhunt-3167/repo)
+570c2b2b41157f4907587d9047ff5fba  .gitignore
+66f1f5b7458f5708ca886e4c7934242c  app/__init__.py
+00e07e85835bb4c50745b98c2f7a4895  app/core/__init__.py
+f427d84032a5155cfcd66bde6317998c  app/core/kms_client.py
+06e603e0670794b8339f937353db42ec  app/core/kms_client_mock.py
+dd1457ba357045c18e07044f5660bbfe  app/core/pool_credentials.py
+6697dace690dee4eaae5cecc4656b47d  app/core/secrets.py
+b61bf36c4eea18dcda0ce4859d4d7637  app/core/startup.py
+be61d634fe4f77b1ecc98f2e605ec0fc  app/main.py
+4b62a37f4a1e90561f36f6bc86d78997  docs/rotation.md
+e0696ad1dc7a2aa8f51b13c33f4dde63  pytest.ini
+2c8b111cf4ee613693dfc9e716b06676  README.md
+1f3b2538dbc9e86bcc43101d27fcef43  requirements.txt
+d752648d2e2cfc2660d27865fec05e7f  test.log
+0807e363cb413955ac8d74d9696db16e  tests/conftest.py
+841709b602a5a21483934f60e54a84ff  tests/test_no_leak.py
+8bb358c2f3855b3cc583e0591f8c93ed  tests/test_pool_rotation.py
+6ccc20d5367ba705afc7c1e90f08941e  tests/test_redis_rotation_integration.py
+7f63fbe3be1ad6f7ee40dd0e7f369bf8  tests/test_secrets.py
+
+## 本地 MD5 (D\repo)
+570c2b2b41157f4907587d9047ff5fba  .gitignore
+66f1f5b7458f5708ca886e4c7934242c  app/__init__.py
+00e07e85835bb4c50745b98c2f7a4895  app/core/__init__.py
+f427d84032a5155cfcd66bde6317998c  app/core/kms_client.py
+06e603e0670794b8339f937353db42ec  app/core/kms_client_mock.py
+dd1457ba357045c18e07044f5660bbfe  app/core/pool_credentials.py
+6697dace690dee4eaae5cecc4656b47d  app/core/secrets.py
+b61bf36c4eea18dcda0ce4859d4d7637  app/core/startup.py
+be61d634fe4f77b1ecc98f2e605ec0fc  app/main.py
+4b62a37f4a1e90561f36f6bc86d78997  docs/rotation.md
+e0696ad1dc7a2aa8f51b13c33f4dde63  pytest.ini
+2c8b111cf4ee613693dfc9e716b06676  README.md
+1f3b2538dbc9e86bcc43101d27fcef43  requirements.txt
+d752648d2e2cfc2660d27865fec05e7f  test.log
+0807e363cb413955ac8d74d9696db16e  tests/conftest.py
+841709b602a5a21483934f60e54a84ff  tests/test_no_leak.py
+8bb358c2f3855b3cc583e0591f8c93ed  tests/test_pool_rotation.py
+6ccc20d5367ba705afc7c1e90f08941e  tests/test_redis_rotation_integration.py
+7f63fbe3be1ad6f7ee40dd0e7f369bf8  tests/test_secrets.py
+
+## 一致性
+19 / 19 个文件 md5 完全一致（逐行比对，无差异）。
+结论：远程实跑所用代码与本地交付代码逐字节相同，evidence-server/*.log 对应的就是本轮交付的代码。

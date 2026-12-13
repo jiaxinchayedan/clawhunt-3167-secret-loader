@@ -1,0 +1,22 @@
+# 远程实跑环境（第三轮：泄漏扫描覆盖面补齐后重跑）
+date: 2026-12-13
+host: 远程主机（SSH 连接名 default；地址与主机名不落盘）
+python: Python 3.12.3
+pytest: pytest 9.2.0
+venv: /root/clawhunt-3167/venv-clean（干净 venv，依赖全部来自 repo/requirements.txt）
+pip_index: https://pypi.tuna.tsinghua.edu.cn/simple
+deps: fastapi / uvicorn / SQLAlchemy / redis / pytest（见 requirements.txt）
+cmd: /root/clawhunt-3167/venv-clean/bin/python -m pytest -q --color=no tests/
+redis: 7.4.10（容器 clawhunt-redis，宿主机 56379）
+## 容器（未改动，仅列出与本单相关的）
+clawhunt-redis 0.0.0.0:56379->6379/tcp
+## 输出
+默认：44 passed, 1 skipped in 0.20s（跳过的是需要真实 Redis 的集成用例）
+带真实 Redis：45 passed in 4.10s
+真实 Redis 轮换单跑：1 passed in 4.32s
+## 同步方式
+本轮改动经 SFTP 逐文件写入 /root/clawhunt-3167/repo：tests/conftest.py、tests/test_no_leak.py、
+tests/test_redis_rotation_integration.py、README.md、test.log；远程原先缺失的 .gitignore 一并补写。
+写入字节数与本地一致，md5 逐文件比对见 md5-parity.txt（19 个文件）。
+## 本轮已重做
+uvicorn 启动命令验证：8016 端口真实启动 -> GET / 返回 404 -> 正常停止，真实输出见 uvicorn-startup-8016.log

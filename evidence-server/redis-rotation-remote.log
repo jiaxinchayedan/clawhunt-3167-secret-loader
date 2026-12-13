@@ -1,0 +1,11 @@
+# 真实 Redis 7.4.10（容器 clawhunt-redis，宿主机端口 56379）轮换验证
+# 第三轮重跑，2026-12-13
+# 命令：CLAWHUNT_REDIS_TEST_HOST=127.0.0.1 CLAWHUNT_REDIS_TEST_PORT=56379 \
+#       /root/clawhunt-3167/venv-clean/bin/python -m pytest -q -s --color=no tests/test_redis_rotation_integration.py
+# 验证点：轮换后新连接用新值认证成功；旧口令的新连接被拒绝；轮换前已建立的连接不受影响
+redis rotation verified: new-connection=OK old-password=REJECTED existing-connection=OK
+.
+1 passed in 4.32s
+# 用例使用临时 ACL 用户（口令进程内随机生成，不落盘、不写日志），结束后已删除
+# 结束后 ACL LIST 中该用户残留计数：0（本轮重跑后复核）
+# 未修改 Redis 配置、未重启或改动任何容器

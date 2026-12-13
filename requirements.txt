@@ -1,0 +1,12 @@
+# 运行与测试依赖（均给版本下限）
+# app/main.py 需要 fastapi；启动命令需要 uvicorn
+fastapi>=0.110
+uvicorn>=0.27
+# app/core/pool_credentials.py 需要 SQLAlchemy 2（do_connect 事件）与 redis-py（credential_provider）
+SQLAlchemy>=2.0
+redis>=5.0
+# 测试
+pytest>=8.0
+
+# 说明：真实凭据管家 SDK（aliyunsdkcore）不在本单范围内，
+# app/core/kms_client.py 为延迟导入占位实现，测试使用 app/core/kms_client_mock.py。

@@ -1,0 +1,13 @@
+# 远程启动命令验证（本轮真实重做），2026-12-13
+# 命令：cd /root/clawhunt-3167/repo && /root/clawhunt-3167/venv-clean/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8016
+# 说明：8000 端口被其他服务占用，故用 8016；启动前确认 8016 未被监听（监听计数 0）
+# 以下为真实输出（未改动）：
+INFO:     Started server process [3087825]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8016 (Press CTRL+C to quit)
+INFO:     127.0.0.1:49226 - "GET / HTTP/1.1" 404 Not Found
+# 探测：curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8016/  ->  404
+# 停止：pkill -f 'uvicorn app.main:app --host 127.0.0.1 --port 8016'（进程收到 SIGTERM 正常退出）
+# 停止后复核：8016 端口监听计数 0；本轮启动的进程已不存在
+# （远程另有 8000 / 8790 端口上的历史 uvicorn 进程，属其他服务，本轮未触碰）

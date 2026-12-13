@@ -1,0 +1,15 @@
+# 远程实跑（干净 venv：/root/clawhunt-3167/venv-clean，依赖来自 repo/requirements.txt）
+# 第三轮：泄漏扫描扩到「测试用到的全部虚构凭据值」后重跑，2026-12-13
+# 环境：Python 3.12.3 / pytest 9.2.0
+# 1) 默认运行（未设置真实 Redis 环境变量）
+#    命令：/root/clawhunt-3167/venv-clean/bin/python -m pytest -q --color=no tests/
+.....s.......................................                            [100%]
+44 passed, 1 skipped in 0.20s
+# 2) 设置 CLAWHUNT_REDIS_TEST_HOST/PORT 指向 Redis 7.4.10 后的全量运行
+#    命令：CLAWHUNT_REDIS_TEST_HOST=127.0.0.1 CLAWHUNT_REDIS_TEST_PORT=56379 \
+#          /root/clawhunt-3167/venv-clean/bin/python -m pytest -q --color=no tests/
+.............................................                            [100%]
+45 passed in 4.10s
+# 两种模式下泄漏扫描用例（test_no_leak.py）均通过：测试用到的全部虚构凭据值在
+# 日志/异常文本中命中次数均为 0（逐值统计）。带真实 Redis 的运行里，随机生成的
+# 轮换口令经 register_credential_value() 动态登记后同样被扫描，命中 0 次。
