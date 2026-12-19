@@ -1,6 +1,7 @@
 # 凭据轮换生效说明
 
-适用范围：数据库密码、Redis 密码、JWT 签名密钥。本单全部走 mock 凭据管家，未做真实 KMS/STS 联调。
+适用范围：数据库密码、Redis 密码、JWT 签名密钥。本单测试走 mock 凭据管家与注入的假 SDK（`tests/test_kms_client.py`），
+未做真实 KMS/STS 联调：凭据管家客户端封装已实现并有请求参数断言，但没有调用过真实云端凭据管家。
 
 ## 生效时间
 
@@ -34,5 +35,6 @@
 
 ## 未覆盖 / 待确认
 
-- 真实凭据管家的版本顺序与 previous 窗口策略需客户确认后对齐。
+- 真实凭据管家的版本顺序与 previous 窗口策略需客户确认后对齐。封装按 `ACSCurrent` → `ACSPrevious` 两次 `GetSecretValue` 取值，
+  previous 取不到时只返回 current；真实端点对「previous 版本不存在」返回的错误码未实测（封装对 previous 的任何失败都按「无 previous」处理并记一条不含值的告警）。
 - 真实数据库上的 `do_connect` 轮换未验证（无数据库凭据，未触碰任何现有数据库容器）。

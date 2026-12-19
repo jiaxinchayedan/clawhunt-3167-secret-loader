@@ -1,4 +1,4 @@
-﻿"""密钥加载器：环境变量与 KMS 凭据管家双来源 + 进程内缓存刷新。
+"""密钥加载器：环境变量与 KMS 凭据管家双来源 + 进程内缓存刷新。
 
 读取规则（按 APP_ENV 分流）：
   dev / ci   环境变量可直接放明文假值；
@@ -51,9 +51,9 @@ CONFIG_ATTRIBUTE_SUFFIX_RE = re.compile(
     r"|ENABLED|VERSION|ALGORITHM|HEADER|HEADERS|TYPE|FORMAT|LENGTH|EXPIRY)\Z"
 )
 
-# 含内联口令的连接串：scheme://[user]:***@host —— 与变量名无关，一律判为明文。
+# 含内联口令的连接串：scheme://[user]:password@host —— 与变量名无关，一律判为明文。
 # 覆盖 DATABASE_URL / DSN 等所有命名；user 可为空（redis://:pw@host）。
-# 不匹配无口令的 URL（https://host:***@host）。
+# 不匹配无口令的 URL（https://host:8080/path、https://user@host）。
 INLINE_PASSWORD_URL_RE = re.compile(r"\A[A-Za-z][A-Za-z0-9+.\-]*://[^/:@]*:[^@/]+@")
 
 # 值本身明显是配置而不是凭据：纯数字（TTL/天数/大小）与文件路径。
@@ -87,7 +87,7 @@ def value_looks_like_config(value: str) -> bool:
 
 
 def has_inline_password(value: str) -> bool:
-    """值是否是含内联口令的连接串（scheme://[user]:***@host）。"""
+    """值是否是含内联口令的连接串（scheme://[user]:password@host）。"""
     return INLINE_PASSWORD_URL_RE.search(value) is not None
 
 # 必须以凭据名形式提供的环境变量
@@ -306,7 +306,7 @@ class SecretProvider:
     def _scan_plaintext_credentials(self) -> None:
         """prod 全量明文扫描，命中任一条规则即启动失败。
 
-        R1 内联口令连接串：值形如 scheme://[user]:***@host —— 与变量名无关。
+        R1 内联口令连接串：值形如 scheme://[user]:password@host —— 与变量名无关。
         R2 变量名像凭据（is_credential_like_env_name）且值不是合法凭据名。
 
         不检出：空值、合法凭据名、值为纯数字或文件路径、变量名末段是配置属性、

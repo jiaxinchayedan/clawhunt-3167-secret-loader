@@ -1,4 +1,4 @@
-﻿# 密钥加载器（SecretProvider）
+# 密钥加载器（SecretProvider）
 
 会员空间平台 · 密钥从环境变量与 KMS 凭据管家双来源加载，含进程内缓存与后台刷新。
 
@@ -7,7 +7,7 @@
 | 文件 | 说明 |
 | --- | --- |
 | `app/core/secrets.py` | `SecretProvider`、`SecretStr`、异常、指标、凭据名规则 |
-| `app/core/kms_client.py` | 凭据管家客户端封装（真实对接点，STS 临时凭证，不保存 AccessKey） |
+| `app/core/kms_client.py` | 凭据管家客户端封装（`GetSecretValue` 取 current/previous 两个版本，STS 临时凭证签名，不保存 AccessKey） |
 | `app/core/kms_client_mock.py` | 测试用假客户端，不调用任何真实云服务 |
 | `app/core/startup.py` | 启动钩子：prod 明文 -> `SystemExit` |
 | `app/core/pool_credentials.py` | 数据库 / Redis 连接池建连时重取凭据（Redis 走 `credential_provider`） |
@@ -25,7 +25,8 @@ pytest -q tests/
 启动：`uvicorn app.main:app --host 127.0.0.1 --port 8000`
 
 `requirements.txt` 已包含运行与测试所需的全部第三方依赖（fastapi、uvicorn、SQLAlchemy、redis、pytest）。
-真实凭据管家 SDK 不在范围内：`app/core/kms_client.py` 为延迟导入的占位实现，测试用 `kms_client_mock`。
+真实凭据管家 SDK（`aliyun-python-sdk-core` / `aliyun-python-sdk-kms`）**只在生产环境需要**：`app/core/kms_client.py`
+延迟导入它；测试用注入的假 SDK 与 `kms_client_mock`，不调用任何真实云服务（对接点见下方「凭据管家 SDK 对接点」）。
 
 可选的真实 Redis 轮换验证（默认跳过）：
 
@@ -58,7 +59,7 @@ CLAWHUNT_REDIS_TEST_HOST=127.0.0.1 CLAWHUNT_REDIS_TEST_PORT=56379 pytest -q test
 
 | 规则 | 判定 | 例 |
 | --- | --- | --- |
-| R1 内联口令连接串 | 值形如 `scheme://[user]:***@host`（用户名可为空），**与变量名无关** | `APP_DATABASE_URL=postgresql://a:***@h/db`、`APP_DSN=redis://:pw@h:6379/0` |
+| R1 内联口令连接串 | 值形如 `scheme://[user]:password@host`（用户名可为空），**与变量名无关** | `APP_DATABASE_URL=postgresql://a:pw@h/db`、`APP_DSN=redis://:pw@h:6379/0` |
 | R2 变量名像凭据 | 变量名含关键字 `PASSWORD / PASSWD / PASSPHRASE / SECRET / TOKEN / KEY / CREDENTIAL / PWD / PASS / AUTH / SIGN / DSN`，**且末段不是配置属性**，且值既不是合法凭据名、也不是纯数字或文件路径 | `APP_DB_PWD=hunter2`、`APP_DB_PASS=hunter2`、`APP_REDIS_AUTH=pw`、`APP_JWT_SIGN=plainjwt`、`APP_WEBHOOK_SECRET=...` |
 
 **不会检出（明确边界）**
@@ -67,7 +68,7 @@ CLAWHUNT_REDIS_TEST_HOST=127.0.0.1 CLAWHUNT_REDIS_TEST_PORT=56379 pytest -q test
 - 变量名末段是配置属性的变量：`APP_CACHE_KEY_PREFIX=app:`、`APP_SORT_KEY_FIELD=created_at`、
   `APP_TOKEN_TTL_SECONDS=3600`、`APP_PRIMARY_KEY_NAME=id`、`APP_KEY_ROTATION_DAYS=30`、`APP_CREDENTIAL_PATH=/etc/creds`。
 - 值是纯数字（TTL、天数、大小）或文件路径的变量；空值；合法凭据名。
-- 不含内联口令的 URL：`https://host`、`https:***@host`。
+- 不含内联口令的 URL：`https://host`、`https://host:8443/v1`（端口不是口令）、`https://user@host`。
 - 豁免名单里的变量。
 - 已知漏报边界：变量名不含关键字、值也不是连接串的明文口令不会被检出（例 `APP_DB_CRED=plain`）——
   关键字集合是有限的，扩关键字会把配置变量重新拦成明文，所以这里选择「宁可漏、不可误拦 + 显式豁免名单」。
@@ -117,8 +118,8 @@ CLAWHUNT_REDIS_TEST_HOST=127.0.0.1 CLAWHUNT_REDIS_TEST_PORT=56379 pytest -q test
 
 ## 测试用例与对应关系
 
-`pytest -q tests/` 默认 **44 passed, 1 skipped**（跳过的是需要真实 Redis 的集成用例）。
-设置 `CLAWHUNT_REDIS_TEST_HOST/PORT` 后为 **45 passed**。
+`pytest -q tests/` 默认 **57 passed, 1 skipped**（跳过的是需要真实 Redis 的集成用例）。
+设置 `CLAWHUNT_REDIS_TEST_HOST/PORT` 后为 **58 passed**。
 
 | 用例 | 数量 | 对应要求 |
 | --- | --- | --- |
@@ -136,6 +137,7 @@ CLAWHUNT_REDIS_TEST_HOST=127.0.0.1 CLAWHUNT_REDIS_TEST_PORT=56379 pytest -q test
 | `test_secrets.py::test_prod_scan_catches_plaintext_in_common_password_variables` | 6 | 漏报补齐：PWD/PASS/AUTH/SIGN/DSN 与内联口令连接串 prod 启动失败 |
 | `test_secrets.py::test_prod_scan_accepts_urls_without_inline_password` | 3 | R1 边界：无内联口令的 URL 不判为明文 |
 | `test_pool_rotation.py`（5 个） | 5 | 数据库 `do_connect` 与 Redis `credential_provider` 下一次建连用新值、旧连接不受影响、重取失败沿用旧值、回归（不再传可调用对象当密码） |
+| `test_kms_client.py`（13 个） | 13 | 凭据管家客户端封装的请求参数断言（注入假 SDK）：两次 `GetSecretValue` 的 `SecretName` 与 `VersionStage`（`ACSCurrent` → `ACSPrevious`）、STS `SecurityToken` 与 endpoint 的应用、失败路径（无 endpoint / SDK 缺失 / 调用抛错 / previous 不存在 / STS 凭证不全 / 环境 AK 干扰 / 响应缺 `SecretData`）、test 与 prod 下 `SecretProvider` 经封装取到值 |
 | `test_no_leak.py::test_no_credential_leak_in_logs_and_exceptions` | 1 | 验收 3：全部日志与异常文本（含通过用例被 `pytest.raises` 捕获的异常）搜不到**测试用到的全部虚构凭据值**（逐值统计，任一值命中即失败） |
 | `test_no_leak.py::test_scanner_detects_sentinel_in_captured_exception_text` | 1 | 扫描器自检：喂含哨兵值的异常文本必须命中 |
 | `test_no_leak.py::test_scan_set_covers_all_credential_values_used_in_tests` | 1 | 覆盖面：扫描集合必须包含测试源码里实际用到的全部虚构凭据值，缺一个即失败 |
@@ -145,7 +147,7 @@ CLAWHUNT_REDIS_TEST_HOST=127.0.0.1 CLAWHUNT_REDIS_TEST_PORT=56379 pytest -q test
 泄漏扫描的**搜索对象**是「测试用到的全部虚构凭据值」，而不只是单个哨兵值：`tests/conftest.py` 的
 `TEST_CREDENTIAL_VALUES` 集中登记了哨兵值及其派生值、连接池轮换用的 `db-pw-v1/v2`、`redis-pw-v1/v2`、
 Redis 用户名 `app-user`，以及 prod 明文扫描用例里的明文样本（`hunter2`、`pw`、`plainjwt`、
-两条含内联口令的连接串）；运行时才知道的值（真实 Redis 轮换用例的随机口令）用
+两条含内联口令的连接串）、以及 `test_kms_client.py` 注入假 SDK 用的假凭据值与假 STS 凭证（`kms-current-value-3167` 等 5 个）；运行时才知道的值（真实 Redis 轮换用例的随机口令）用
 `register_credential_value()` 动态登记。`count_leaks()` 对集合里的**每一个**值分别统计命中次数，
 失败信息写明是哪个值、命中几次。`tests/test_no_leak.py::test_scan_set_covers_all_credential_values_used_in_tests`
 会从测试源码里静态提取实际用到的凭据值并与扫描集合比对，缺一个即失败，防止以后新增凭据值又漏扫。
@@ -157,10 +159,40 @@ Redis 用户名 `app-user`，以及 prod 明文扫描用例里的明文样本（
 
 | 对接点 | 环境变量 | 状态 |
 | --- | --- | --- |
-| 凭据管家 endpoint | `KMS_ENDPOINT` | 待客户提供 |
-| 实例 RAM 角色名 | `KMS_INSTANCE_RAM_ROLE` | 待客户提供 |
-| 凭据管家 SDK 版本与取版本接口 | —— | 待确认，`KmsCredentialClient.fetch_versions` 当前为占位实现 |
+| 凭据管家 endpoint | `KMS_ENDPOINT` | 待客户提供；封装已读取并设在每一个请求对象上 |
+| 实例 RAM 角色名 | `KMS_INSTANCE_RAM_ROLE` | 待客户提供；`StsCredentialProvider` 用它从实例元数据取 STS 临时凭证 |
+| 凭据管家 SDK | —— | 已按 `aliyun-python-sdk-core 2.16.1` + `aliyun-python-sdk-kms 2.16.5` 实证并实现（见下节）；生产环境自行安装，测试不依赖 |
+| 区域 | —— | 默认 `cn-hangzhou`（STS 凭证里带 `RegionId` 时以它为准），客户确认后调整 |
 | 指标后端 | —— | 当前为进程内 `Counter`，可替换为 Prometheus 客户端 |
+
+### 凭据管家 SDK 对接点（已对照安装包源码实证）
+
+`KmsCredentialClient.fetch_versions(secret_name)` 发出两次 `GetSecretValue`：先 `VersionStage=ACSCurrent`、
+再 `VersionStage=ACSPrevious`，返回 `[current, previous]`（index 0 为 current，与 `secrets.py` 的消费方式一致）。
+previous 取不到时只返回 `[current]` 并写一条只含凭据名与错误码的告警日志（不改变 `get_secret_versions` 语义）。
+凭据值只在内存里流转，不落盘、不写日志、不进异常文本；异常只带凭据名、版本状态、异常类型与错误码。
+
+安装包源码位置（`pip install aliyun-python-sdk-core==2.16.1 aliyun-python-sdk-kms==2.16.5` 后逐条核对）：
+
+| 事实 | 源码位置 | 说明 |
+| --- | --- | --- |
+| `AcsClient.__init__` **没有** `security_token` 参数 | `aliyunsdkcore/client.py:77`（签名：`ak, secret, region_id, auto_retry, max_retry_time, user_agent, port, connect_timeout, timeout, public_key_id, private_key, session_period, credential, debug, verify, pool_size, proxy`） | 传 `security_token=` 直接 `TypeError`（已实测） |
+| STS 凭证类型 | `aliyunsdkcore/auth/credentials.py:7` `StsTokenCredential(sts_access_key_id, sts_access_key_secret, sts_token)` | 封装用它承载 STS 的 AK/SK 与 SecurityToken |
+| 签名器选择 | `aliyunsdkcore/auth/signers/signer_factory.py:19-21`（ak/secret 非空 → `AccessKeySigner`）与 `:33-34`（`StsTokenCredential` → `StsTokenSigner`） | **只有不传 ak/secret** 才会带 SecurityToken；实测同时传 ak/secret 时签名器退回 `AccessKeySigner`，SecurityToken 丢失 |
+| SecurityToken 怎么带上 | `aliyunsdkcore/auth/signers/sts_token_signer.py:33-40`（第 36 行 `request.add_query_param("SecurityToken", sts_cred.sts_token)`） | RPC 请求加 `SecurityToken` 查询参数；实测签名 URL 同时含 `SecurityToken=…` 与 STS 的 `AccessKeyId` |
+| 自定义 endpoint | `aliyunsdkcore/request.py:263` `AcsRequest.set_endpoint`；`aliyunsdkcore/client.py:321` 的 `_implementation_of_do_action` 在 `:330` 优先用 `request.endpoint` | `AcsClient` **没有** `set_endpoint`（只有 `add_endpoint`），所以 endpoint 设在每个请求对象上 |
+| 调用入口 | `aliyunsdkcore/client.py:495` `do_action_with_exception` | 内部 `set_accept_format('JSON')`，返回**字节串**；凭据值在响应 JSON 的 `SecretData` 字段（[官方文档](https://help.aliyun.com/document_detail/447561.html)） |
+| 请求类路径 | `aliyunsdkkms/request/v20160120/GetSecretValueRequest.py` | 包 `__init__.py` 为空：`from aliyunsdkkms.request.v20160120 import GetSecretValueRequest` 拿到的是**模块**，必须写 `from aliyunsdkkms.request.v20160120.GetSecretValueRequest import GetSecretValueRequest`；方法 `set_SecretName` / `set_VersionStage` / `set_VersionId` / `set_DryRun` / `set_FetchExtendedConfig`；RPC 风格、https、POST |
+
+注入点：`KmsCredentialClient(endpoint=..., role_name=..., sts_provider=..., sdk=...)` 的 `sdk` 参数接受任何带
+`AcsClient` / `StsTokenCredential` / `GetSecretValueRequest` 三个入口的对象（默认延迟导入真实 SDK）。
+`tests/test_kms_client.py` 注入假 SDK，断言封装发出的请求参数与客户端构造参数，**不调用任何真实云服务**。
+
+两个刻意的 fail-fast 行为：
+
+- STS 凭证缺 `AccessKeyId` / `AccessKeySecret` / `SecurityToken` 任一项即抛 `KmsClientError`（不完整凭证签名必然被拒）。
+- 进程环境里存在 `ALIYUN_ACCESS_KEY_ID` / `ALIYUN_ACCESS_KEY_SECRET` 时抛 `KmsClientError`：SDK 的 SignerFactory
+  会优先用它签名并丢掉 STS 的 SecurityToken，悄悄变成长期 AccessKey 签名，与「只用实例 RAM 角色的 STS 临时凭证」冲突。
 
 ## 本地跑测缓存（不随交付）
 

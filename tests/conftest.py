@@ -1,4 +1,4 @@
-﻿"""测试夹具：假时钟、mock 凭据客户端、日志/异常文本聚合器（泄漏扫描用）。"""
+"""测试夹具：假时钟、mock 凭据客户端、日志/异常文本聚合器（泄漏扫描用）。"""
 from __future__ import annotations
 
 import logging
@@ -30,11 +30,18 @@ REDIS_USERNAME = "app-user"                 # test_pool_rotation.py 带用户名
 # test_secrets.py::test_prod_scan_catches_plaintext_in_common_password_variables
 PLAINTEXT_SAMPLES = (
     "hunter2",
-    "postgresql://a:***@h/db",
+    "postgresql://a:pw@h/db",
     "pw",
     "plainjwt",
     "redis://:pw@h:6379/0",
 )
+# test_kms_client.py 注入假 SDK 时用的假凭据值与假 STS 凭证（字面量与该模块保持一致，
+# 便于覆盖面用例从源码静态提取后比对）
+KMS_CURRENT_VALUE = "kms-current-value-3167"
+KMS_PREVIOUS_VALUE = "kms-previous-value-3167"
+FAKE_STS_AK = "sts-ak-3167-fake"
+FAKE_STS_SK = "sts-sk-3167-fake"
+FAKE_STS_TOKEN = "sts-security-token-3167-fake"
 
 TEST_CREDENTIAL_VALUES: list[str] = [
     SENTINEL,
@@ -46,6 +53,11 @@ TEST_CREDENTIAL_VALUES: list[str] = [
     REDIS_PW_V2,
     REDIS_USERNAME,
     *PLAINTEXT_SAMPLES,
+    KMS_CURRENT_VALUE,
+    KMS_PREVIOUS_VALUE,
+    FAKE_STS_AK,
+    FAKE_STS_SK,
+    FAKE_STS_TOKEN,
 ]
 
 # 运行时动态登记的凭据值（真实 Redis 轮换用例的随机口令等）

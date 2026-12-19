@@ -1,4 +1,4 @@
-﻿"""SecretProvider 场景：缓存命中、过期刷新、刷新失败沿用旧值、prod 拒绝明文，
+"""SecretProvider 场景：缓存命中、过期刷新、刷新失败沿用旧值、prod 拒绝明文，
 以及凭据命名规则、连续失败指标、prod 全量明文扫描。"""
 from __future__ import annotations
 
@@ -242,7 +242,7 @@ def test_prod_scan_does_not_flag_config_variables(var, value, fake_clock, metric
     [
         ("APP_DB_PWD", "hunter2"),
         ("APP_DB_PASS", "hunter2"),
-        ("APP_DATABASE_URL", "postgresql://a:***@h/db"),
+        ("APP_DATABASE_URL", "postgresql://a:pw@h/db"),
         ("APP_REDIS_AUTH", "pw"),
         ("APP_JWT_SIGN", "plainjwt"),
         ("APP_DSN", "redis://:pw@h:6379/0"),

@@ -1,0 +1,8 @@
+# 本地实跑（返工后重跑，2026-12-19）
+# 环境：Windows / Python 3.14.3 / pytest 9.2.0；干净 venv，依赖全部来自 repo/requirements.txt
+# 代码：从交付 repo/ 逐字节复制到临时目录后运行（20 个文件 md5 全部一致，无 BOM、LF）
+# 命令：python -m pytest -q --color=no tests/
+# 说明：未设置 CLAWHUNT_REDIS_TEST_HOST/PORT，需要真实 Redis 的集成用例按预期跳过
+# ---- 以下为 pytest 原始输出 ----
+..................s.......................................               [100%]
+57 passed, 1 skipped in 0.52s

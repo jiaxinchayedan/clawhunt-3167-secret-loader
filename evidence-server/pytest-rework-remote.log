@@ -1,0 +1,25 @@
+# 远程实跑（返工后重跑，2026-12-19；SSH 连接名 default）
+# 环境：Linux / Python 3.12.3 / pytest 9.2.0；干净 venv /root/clawhunt-3167-rev1/venv，依赖全部来自 repo/requirements.txt
+# pip 源：https://pypi.tuna.tsinghua.edu.cn/simple
+# 代码：/root/clawhunt-3167-rev1/repo（由本地待发布内容上传；20 个文件 md5 与本地一致，见 md5-parity-rework.txt）
+#
+# 1) 默认运行（未设置真实 Redis 环境变量）
+#    命令：python -m pytest -q --color=no -p no:cacheprovider tests/
+# ---- 原始输出 ----
+..................s.......................................               [100%]
+57 passed, 1 skipped in 0.26s
+#
+# 2) 带真实 Redis 的全量运行（Redis 7.4.10，容器 clawhunt-redis，宿主机端口 56379；db 4；临时 ACL 用户 ch3167-verify）
+#    命令：CLAWHUNT_REDIS_TEST_HOST=127.0.0.1 CLAWHUNT_REDIS_TEST_PORT=56379 CLAWHUNT_REDIS_TEST_USER=ch3167-verify CLAWHUNT_REDIS_TEST_DB=4 python -m pytest -q --color=no -p no:cacheprovider tests/
+# ---- 原始输出 ----
+..........................................................               [100%]
+58 passed in 4.33s
+#
+# 3) 真实 Redis 轮换单跑（-s 显示用例自行打印的验证结论）
+#    命令：CLAWHUNT_REDIS_TEST_HOST=127.0.0.1 CLAWHUNT_REDIS_TEST_PORT=56379 CLAWHUNT_REDIS_TEST_USER=ch3167-verify CLAWHUNT_REDIS_TEST_DB=4 python -m pytest -q -s --color=no -p no:cacheprovider tests/test_redis_rotation_integration.py
+# ---- 原始输出 ----
+redis rotation verified: new-connection=OK old-password=REJECTED existing-connection=OK
+.
+1 passed in 4.86s
+#
+# 收尾核对：ACL LIST 中 ch3167 前缀用户残留计数 = 0（用例结束时已删除）；未修改 Redis 配置，未改动其它容器。

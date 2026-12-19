@@ -4,6 +4,7 @@
   CLAWHUNT_REDIS_TEST_HOST / CLAWHUNT_REDIS_TEST_PORT   必填，缺任一则跳过
   CLAWHUNT_REDIS_TEST_ADMIN_PASSWORD                    可选，Redis 设了 requirepass 时填
   CLAWHUNT_REDIS_TEST_USER                              可选，默认 clawhunt3167verify
+  CLAWHUNT_REDIS_TEST_DB                                可选，默认 0（与其它用途隔离时指定库号）
 
 用例会用一个临时 ACL 用户验证「轮换后新连接用新值、旧连接不受影响」，结束时删除该用户；
 不修改 Redis 配置，不触碰默认用户。口令在进程内随机生成，不写日志、不落盘。
@@ -24,6 +25,7 @@ HOST = os.environ.get("CLAWHUNT_REDIS_TEST_HOST")
 PORT = int(os.environ.get("CLAWHUNT_REDIS_TEST_PORT") or 0)
 ADMIN_PASSWORD = os.environ.get("CLAWHUNT_REDIS_TEST_ADMIN_PASSWORD") or None
 USER = os.environ.get("CLAWHUNT_REDIS_TEST_USER") or "clawhunt3167verify"
+DB = int(os.environ.get("CLAWHUNT_REDIS_TEST_DB") or 0)
 REDIS_ENV_VAR = "APP_REDIS_PASSWORD_SECRET"
 REDIS_CREDENTIAL_NAME = "msp/prod/redis-rw"
 
@@ -40,7 +42,7 @@ def test_real_redis_rotation():
     redis = pytest.importorskip("redis")
     from redis.exceptions import AuthenticationError
 
-    admin = redis.Redis(host=HOST, port=PORT, password=ADMIN_PASSWORD, decode_responses=True)
+    admin = redis.Redis(host=HOST, port=PORT, db=DB, password=ADMIN_PASSWORD, decode_responses=True)
     pw_v1 = "v1-" + _secrets.token_urlsafe(24)
     pw_v2 = "v2-" + _secrets.token_urlsafe(24)
     # 随机口令同样要进泄漏扫描集合（会话级扫描在全部用例之后执行）
@@ -65,6 +67,7 @@ def test_real_redis_rotation():
         client_old = redis.Redis(
             host=HOST,
             port=PORT,
+            db=DB,
             credential_provider=redis_credential_provider(provider, REDIS_ENV_VAR, username=USER),
             decode_responses=True,
         )
@@ -76,12 +79,13 @@ def test_real_redis_rotation():
 
         # 3. 旧口令的新连接必须失败
         with pytest.raises(AuthenticationError):
-            redis.Redis(host=HOST, port=PORT, username=USER, password=pw_v1, decode_responses=True).ping()
+            redis.Redis(host=HOST, port=PORT, db=DB, username=USER, password=pw_v1, decode_responses=True).ping()
 
         # 4. 通过 credential_provider 新建的连接用新值，认证成功
         client_new = redis.Redis(
             host=HOST,
             port=PORT,
+            db=DB,
             credential_provider=redis_credential_provider(provider, REDIS_ENV_VAR, username=USER),
             decode_responses=True,
         )

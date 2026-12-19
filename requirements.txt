@@ -8,5 +8,6 @@ redis>=5.0
 # 测试
 pytest>=8.0
 
-# 说明：真实凭据管家 SDK（aliyunsdkcore）不在本单范围内，
-# app/core/kms_client.py 为延迟导入占位实现，测试使用 app/core/kms_client_mock.py。
+# 说明：真实凭据管家 SDK（aliyun-python-sdk-core / aliyun-python-sdk-kms）只在生产环境需要，
+# app/core/kms_client.py 延迟导入它；测试注入假 SDK（tests/test_kms_client.py）并使用
+# app/core/kms_client_mock.py，不依赖也不安装该 SDK，不调用任何真实云服务。
