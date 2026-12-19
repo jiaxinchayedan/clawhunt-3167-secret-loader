@@ -1,0 +1,102 @@
+# 本地探针：真实 SDK 生成的签名 URL 是否带 SecurityToken（2026-12-19）
+# 环境：Windows / Python 3.14.3；临时 venv 装 aliyun-python-sdk-core==2.16.1 与 aliyun-python-sdk-kms==2.16.5
+# 做法：把 aliyunsdkcore.client.HttpResponse 替换成只记录请求的假类（get_response_object 返回 200 + 假 JSON），
+#       因此不发起任何真实网络请求；打印的是 SDK 真实生成的签名 URL
+# 代码：交付 repo/ 的逐字节副本（app/core/kms_client.py 为最终版）；STS 凭证、凭据值、环境变量值全部为虚构值
+# 命令：python sdk_signature_probe.py <repo 副本路径>
+# 脚本：临时文件 C:\minicode\clawhunt\tmp\run3167\sdk_signature_probe.py（未随交付，交付内只保留本原始输出）
+# 对应结论（均可在下方原始输出中逐条核对）：
+#   用例 1：封装发出两次 GetSecretValue（ACSCurrent -> ACSPrevious），签名 URL 同时含 SecurityToken=... 与 STS 的 AccessKeyId
+#   用例 2/3：只设 ALIYUN_ACCESS_KEY_ID 或只设 ALIYUN_ACCESS_KEY_SECRET 时封装不报错，仍走 StsTokenSigner（URL 仍含 SecurityToken）
+#   用例 4：两个环境变量都存在时封装 fail-fast（抛 KmsClientError，未发出任何请求）
+#   用例 5：裸 SDK + 两个环境变量都存在 -> signer 退回 AccessKeySigner，用环境变量 AK 签名，URL 无 SecurityToken
+#   用例 6：裸 SDK 同时传 ak/secret 与 credential -> signer 退回 AccessKeySigner，URL 无 SecurityToken
+# 注：Windows 管道输出为 CRLF，落盘统一转 LF；输出内容未作任何改动
+# ---- 以下为探针原始输出 ----
+== 环境 ==
+python: 3.14.3
+aliyunsdkcore: 2.16.1 (C:\minicode\clawhunt\tmp\venv3167-full\Lib\site-packages\aliyunsdkcore)
+aliyunsdkkms: 2.16.5 (C:\minicode\clawhunt\tmp\venv3167-full\Lib\site-packages\aliyunsdkkms)
+aliyunsdkcore.client.HttpResponse patched: True
+
+== 用例 1：经本单封装 KmsCredentialClient.fetch_versions（两个环境变量都不存在） ==
+returned versions: 2
+captured requests: 2
+---- request 1 ----
+host: kms-vpc.cn-hangzhou.aliyuncs.com
+method: POST  port: 80
+signed url: /?SecretName=msp%2Fprod%2Fdb-app-rw&VersionStage=ACSCurrent&SecurityToken=probe-sts-security-token-3167-fake&Version=2016-01-20&Action=GetSecretValue&Format=JSON&RegionId=cn-hangzhou&Timestamp=2026-12-19T13%3A17%3A16Z&SignatureMethod=HMAC-SHA1&SignatureType=&SignatureVersion=1.0&SignatureNonce=3f757c73909cdb1e4410a97a7ce4a724&AccessKeyId=probe-sts-ak-3167-fake&Signature=1ShOWqq1MXq329dAzLbP%2FVMJg%2Fg%3D
+has SecurityToken: True
+uses STS AccessKeyId: True
+uses env AccessKeyId: False
+---- request 2 ----
+host: kms-vpc.cn-hangzhou.aliyuncs.com
+method: POST  port: 80
+signed url: /?SecretName=msp%2Fprod%2Fdb-app-rw&VersionStage=ACSPrevious&SecurityToken=probe-sts-security-token-3167-fake&Version=2016-01-20&Action=GetSecretValue&Format=JSON&RegionId=cn-hangzhou&Timestamp=2026-12-19T13%3A17%3A16Z&SignatureMethod=HMAC-SHA1&SignatureType=&SignatureVersion=1.0&SignatureNonce=569fbaa411d00899429e2da635f5eba8&AccessKeyId=probe-sts-ak-3167-fake&Signature=4J1W34HC5Sxl%2B3DOmjNV5T9D%2FJ0%3D
+has SecurityToken: True
+uses STS AccessKeyId: True
+uses env AccessKeyId: False
+
+== 用例 2：只设 ALIYUN_ACCESS_KEY_ID ==
+封装未抛错（与 SDK 行为一致：只存在一个变量时 SignerFactory 不退回 AccessKeySigner）
+captured requests: 2
+---- request 1 ----
+host: kms-vpc.cn-hangzhou.aliyuncs.com
+method: POST  port: 80
+signed url: /?SecretName=msp%2Fprod%2Fdb-app-rw&VersionStage=ACSCurrent&SecurityToken=probe-sts-security-token-3167-fake&Version=2016-01-20&Action=GetSecretValue&Format=JSON&RegionId=cn-hangzhou&Timestamp=2026-12-19T13%3A17%3A16Z&SignatureMethod=HMAC-SHA1&SignatureType=&SignatureVersion=1.0&SignatureNonce=d9d6fbab62f63f3d59be7ba78c009bf5&AccessKeyId=probe-sts-ak-3167-fake&Signature=DiEB%2BR37krk%2FplCseoXDYGBFbL0%3D
+has SecurityToken: True
+uses STS AccessKeyId: True
+uses env AccessKeyId: False
+---- request 2 ----
+host: kms-vpc.cn-hangzhou.aliyuncs.com
+method: POST  port: 80
+signed url: /?SecretName=msp%2Fprod%2Fdb-app-rw&VersionStage=ACSPrevious&SecurityToken=probe-sts-security-token-3167-fake&Version=2016-01-20&Action=GetSecretValue&Format=JSON&RegionId=cn-hangzhou&Timestamp=2026-12-19T13%3A17%3A16Z&SignatureMethod=HMAC-SHA1&SignatureType=&SignatureVersion=1.0&SignatureNonce=d5f1ed83cc9ab3e4595f7476d02d7e01&AccessKeyId=probe-sts-ak-3167-fake&Signature=ccCXNgFd%2FAn3xRSRtoeBB3FHFTw%3D
+has SecurityToken: True
+uses STS AccessKeyId: True
+uses env AccessKeyId: False
+
+== 用例 3：只设 ALIYUN_ACCESS_KEY_SECRET ==
+封装未抛错（与 SDK 行为一致）
+captured requests: 2
+---- request 1 ----
+host: kms-vpc.cn-hangzhou.aliyuncs.com
+method: POST  port: 80
+signed url: /?SecretName=msp%2Fprod%2Fdb-app-rw&VersionStage=ACSCurrent&SecurityToken=probe-sts-security-token-3167-fake&Version=2016-01-20&Action=GetSecretValue&Format=JSON&RegionId=cn-hangzhou&Timestamp=2026-12-19T13%3A17%3A16Z&SignatureMethod=HMAC-SHA1&SignatureType=&SignatureVersion=1.0&SignatureNonce=f8e1a36aa7237ec6647b15d24a31e1fa&AccessKeyId=probe-sts-ak-3167-fake&Signature=P6p3CJQ%2BTJxJBWCErZ0io9opR48%3D
+has SecurityToken: True
+uses STS AccessKeyId: True
+uses env AccessKeyId: False
+---- request 2 ----
+host: kms-vpc.cn-hangzhou.aliyuncs.com
+method: POST  port: 80
+signed url: /?SecretName=msp%2Fprod%2Fdb-app-rw&VersionStage=ACSPrevious&SecurityToken=probe-sts-security-token-3167-fake&Version=2016-01-20&Action=GetSecretValue&Format=JSON&RegionId=cn-hangzhou&Timestamp=2026-12-19T13%3A17%3A16Z&SignatureMethod=HMAC-SHA1&SignatureType=&SignatureVersion=1.0&SignatureNonce=6b3e8b7805040189724079b72815ebb9&AccessKeyId=probe-sts-ak-3167-fake&Signature=szI9Nj30ERFlyQLwPjS%2FMGlH8lA%3D
+has SecurityToken: True
+uses STS AccessKeyId: True
+uses env AccessKeyId: False
+
+== 用例 4：两个环境变量都存在 -> 封装 fail-fast ==
+封装抛 KmsClientError: 检测到环境变量 ALIYUN_ACCESS_KEY_ID 与 ALIYUN_ACCESS_KEY_SECRET 同时存在：SDK 的 SignerFactory 会退回 AccessKeySigner 并丢掉 STS SecurityToken，请从进程环境移除后重试
+captured requests: 0
+
+== 用例 5：裸 SDK AcsClient(credential=StsTokenCredential(...)) + 两个环境变量都存在 ==
+captured requests: 1
+signer class: AccessKeySigner
+---- request 1 ----
+host: kms-vpc.cn-hangzhou.aliyuncs.com
+method: POST  port: 80
+signed url: /?SecretName=msp%2Fprod%2Fdb-app-rw&VersionStage=ACSCurrent&Version=2016-01-20&Action=GetSecretValue&Format=JSON&RegionId=cn-hangzhou&Timestamp=2026-12-19T13%3A17%3A16Z&SignatureMethod=HMAC-SHA1&SignatureType=&SignatureVersion=1.0&SignatureNonce=1a2e494a547712b7971e901a46873a32&AccessKeyId=probe-env-ak-3167-fake&Signature=3l6nPGS7zNz1zYfAhEAXnuT6Ifw%3D
+has SecurityToken: False
+uses STS AccessKeyId: False
+uses env AccessKeyId: True
+
+== 用例 6：裸 SDK AcsClient(ak=..., secret=..., credential=StsTokenCredential(...))，无环境变量 ==
+captured requests: 1
+signer class: AccessKeySigner
+---- request 1 ----
+host: kms-vpc.cn-hangzhou.aliyuncs.com
+method: POST  port: 80
+signed url: /?SecretName=msp%2Fprod%2Fdb-app-rw&VersionStage=ACSCurrent&Version=2016-01-20&Action=GetSecretValue&Format=JSON&RegionId=cn-hangzhou&Timestamp=2026-12-19T13%3A17%3A16Z&SignatureMethod=HMAC-SHA1&SignatureType=&SignatureVersion=1.0&SignatureNonce=4dc7c39c57e35b4bc2dc162a8fa24d2a&AccessKeyId=probe-sts-ak-3167-fake&Signature=jB184fjmXNew%2FGqEywwkza5NvzQ%3D
+has SecurityToken: False
+uses STS AccessKeyId: True
+uses env AccessKeyId: False
+
+== 结束：以上全部为拦截 HTTP 层的本地签名结果，未发起任何真实网络请求 ==

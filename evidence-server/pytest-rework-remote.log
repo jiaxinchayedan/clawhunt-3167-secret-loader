@@ -1,25 +1,74 @@
-# 远程实跑（返工后重跑，2026-12-19；SSH 连接名 default）
-# 环境：Linux / Python 3.12.3 / pytest 9.2.0；干净 venv /root/clawhunt-3167-rev1/venv，依赖全部来自 repo/requirements.txt
+# 远程实跑（返工第二轮修正后重跑，2026-12-19；SSH 连接名 default）
+# 环境：Linux / Python 3.12.3 / pytest 9.2.0
+#   venv A（含 SDK）：/root/clawhunt-3167-rev2/venv，干净 venv，依赖全部来自 repo/requirements.txt（含 aliyun-python-sdk-core==2.16.1 / aliyun-python-sdk-kms==2.16.5）
+#   venv B（不装 SDK）：/root/clawhunt-3167-rev1/venv，上一轮建的干净 venv，依赖为 fastapi / uvicorn / SQLAlchemy / redis / pytest，未安装任何阿里云 SDK
 # pip 源：https://pypi.tuna.tsinghua.edu.cn/simple
-# 代码：/root/clawhunt-3167-rev1/repo（由本地待发布内容上传；20 个文件 md5 与本地一致，见 md5-parity-rework.txt）
+# 代码：/root/clawhunt-3167-rev2/repo（由本地待发布内容上传；20 个文件 md5 与本地一致，见 md5-parity-rework.txt）
+# 命令统一带 -p no:cacheprovider，避免在代码目录留下 .pytest_cache
 #
-# 1) 默认运行（未设置真实 Redis 环境变量）
+# 0) 环境核对（venv A / venv B）
+# ---- 原始输出 ----
+Python 3.12.3
+Package                Version
+---------------------- -------
+aliyun-python-sdk-core 2.16.1
+aliyun-python-sdk-kms  2.16.5
+annotated-doc          0.0.7
+annotated-types        0.8.0
+anyio                  4.16.0
+cffi                   2.1.1
+click                  8.5.1
+cryptography           51.0.1
+fastapi                0.168.3
+h11                    0.16.0
+idna                   3.22
+iniconfig              2.3.1
+jmespath               1.1.0
+opentelemetry-api      1.46.2
+packaging              26.4
+pip                    24.0
+pluggy                 1.7.0
+pycparser              3.12
+pydantic               2.14.4
+pydantic_core          2.50.5
+Pygments               2.21.0
+pytest                 9.2.0
+redis                  8.2.1
+SQLAlchemy             2.1.10
+starlette              1.11.1
+typing_extensions      4.16.0
+typing-inspection      0.4.5
+uvicorn                0.58.0
+# venv B 是否装了阿里云 SDK：
+aliyunsdkcore installed: False
+aliyunsdkkms installed: False
+#
+# 1) 默认运行（未设置真实 Redis 环境变量；venv A 含 SDK）
 #    命令：python -m pytest -q --color=no -p no:cacheprovider tests/
 # ---- 原始输出 ----
-..................s.......................................               [100%]
-57 passed, 1 skipped in 0.26s
+....................s.......................................             [100%]
+59 passed, 1 skipped in 0.26s
 #
-# 2) 带真实 Redis 的全量运行（Redis 7.4.10，容器 clawhunt-redis，宿主机端口 56379；db 4；临时 ACL 用户 ch3167-verify）
+# 2) 带真实 Redis 的全量运行（Redis 7.4.10，容器 clawhunt-redis，宿主机端口 56379；db 4；临时 ACL 用户 ch3167-verify；venv A 含 SDK）
 #    命令：CLAWHUNT_REDIS_TEST_HOST=127.0.0.1 CLAWHUNT_REDIS_TEST_PORT=56379 CLAWHUNT_REDIS_TEST_USER=ch3167-verify CLAWHUNT_REDIS_TEST_DB=4 python -m pytest -q --color=no -p no:cacheprovider tests/
 # ---- 原始输出 ----
-..........................................................               [100%]
-58 passed in 4.33s
+............................................................             [100%]
+60 passed in 4.62s
 #
-# 3) 真实 Redis 轮换单跑（-s 显示用例自行打印的验证结论）
+# 3) 真实 Redis 轮换单跑（-s 显示用例自行打印的验证结论；venv A 含 SDK）
 #    命令：CLAWHUNT_REDIS_TEST_HOST=127.0.0.1 CLAWHUNT_REDIS_TEST_PORT=56379 CLAWHUNT_REDIS_TEST_USER=ch3167-verify CLAWHUNT_REDIS_TEST_DB=4 python -m pytest -q -s --color=no -p no:cacheprovider tests/test_redis_rotation_integration.py
 # ---- 原始输出 ----
 redis rotation verified: new-connection=OK old-password=REJECTED existing-connection=OK
 .
-1 passed in 4.86s
+1 passed in 4.48s
 #
-# 收尾核对：ACL LIST 中 ch3167 前缀用户残留计数 = 0（用例结束时已删除）；未修改 Redis 配置，未改动其它容器。
+# 4) 不装 SDK 的干净 venv（venv B）默认运行
+#    命令：/root/clawhunt-3167-rev1/venv/bin/python -m pytest -q --color=no -p no:cacheprovider tests/
+# ---- 原始输出 ----
+....................s.......................................             [100%]
+59 passed, 1 skipped in 0.22s
+#
+# 收尾核对：ACL LIST 中 ch3167 前缀用户（用例结束时已删除；grep 无匹配即残留 0）
+# ---- 原始输出 ----
+grep exit=1（1 表示没有任何 ch3167 前缀用户残留）
+# 未修改 Redis 配置，未改动其它容器。

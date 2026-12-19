@@ -124,16 +124,24 @@ class KmsCredentialClient:
 
         不向 AcsClient 传 ak/secret —— SignerFactory 只有在两者都为 None 时才选 StsTokenSigner
         （RPC 请求会带上 SecurityToken 查询参数）；同时传 ak/secret 会退回 AccessKeySigner。
+
+        环境变量这一条与 SDK 源码逐字对齐：`auth/signers/signer_factory.py:23-24` 的判断是
+        `ALIYUN_ACCESS_KEY_ID is not None and ALIYUN_ACCESS_KEY_SECRET is not None`，并且排在
+        credential 分支（`:29`）之前——只有两个变量**都存在**时 SDK 才会退回 AccessKeySigner 并丢掉
+        SecurityToken；只存在其中一个时 SDK 仍走 StsTokenSigner，封装不能在这里 fail-fast。
         """
         access_key_id = creds.get("AccessKeyId")
         access_key_secret = creds.get("AccessKeySecret")
         security_token = creds.get("SecurityToken")
         if not access_key_id or not access_key_secret or not security_token:
             raise KmsClientError("STS 临时凭证不完整（需要 AccessKeyId / AccessKeySecret / SecurityToken）")
-        if os.environ.get("ALIYUN_ACCESS_KEY_ID") or os.environ.get("ALIYUN_ACCESS_KEY_SECRET"):
+        if (
+            os.environ.get("ALIYUN_ACCESS_KEY_ID") is not None
+            and os.environ.get("ALIYUN_ACCESS_KEY_SECRET") is not None
+        ):
             raise KmsClientError(
-                "检测到环境变量 ALIYUN_ACCESS_KEY_ID / ALIYUN_ACCESS_KEY_SECRET：SDK 会优先用它签名并丢掉 "
-                "STS SecurityToken，请从进程环境移除后重试"
+                "检测到环境变量 ALIYUN_ACCESS_KEY_ID 与 ALIYUN_ACCESS_KEY_SECRET 同时存在：SDK 的 SignerFactory "
+                "会退回 AccessKeySigner 并丢掉 STS SecurityToken，请从进程环境移除后重试"
             )
         credential = sdk.StsTokenCredential(access_key_id, access_key_secret, security_token)
         return sdk.AcsClient(credential=credential, region_id=creds.get("RegionId") or DEFAULT_REGION_ID)

@@ -1,15 +1,16 @@
-# md5 一致性核对（返工版，2026-12-19，rework 1/3）
+# md5 一致性核对（返工版，提交前审查修正后重算；2026-12-19，rework 1/3）
 # 目的：登记本次提交每个文件的 md5，并证明「本地待发布内容」与「远程实跑所用代码」逐字节一致。
-# 本地待发布内容：C:\minicode\clawhunt\tmp\publish-rev\clawhunt-3167-secret-loader\
-# 远程实跑代码：/root/clawhunt-3167-rev1/repo（SSH 连接名 default，Python 3.12.3 / pytest 9.2.0）
-# 本地 md5：Python hashlib.md5 逐文件读字节；远程 md5：cd repo && find . -type f | sort | xargs md5sum
+# 本地待发布内容：C:\minicode\clawhunt\tmp\publish-rev\clawhunt-3167-secret-loader
+# 远程实跑代码：/root/clawhunt-3167-rev2/repo（SSH 连接名 default，Python 3.12.3 / pytest 9.2.0）
+# 本地 md5：Python hashlib.md5 逐文件读字节；远程 md5：cd repo && find . -type f -not -path '*/__pycache__/*' -not -path '*/.pytest_cache/*' | sort | xargs md5sum
 # 编码：全部文件 UTF-8 无 BOM、LF 换行（已逐文件检查）
+# 说明：远程 repo 下测试运行生成的 __pycache__/ 不属于交付内容，已从比对中排除
 #
 ## 一、repo/（20 个文件；本地 vs 远程逐文件比对）
 570c2b2b41157f4907587d9047ff5fba  repo/.gitignore  |  远程 570c2b2b41157f4907587d9047ff5fba  |  一致
 66f1f5b7458f5708ca886e4c7934242c  repo/app/__init__.py  |  远程 66f1f5b7458f5708ca886e4c7934242c  |  一致
 00e07e85835bb4c50745b98c2f7a4895  repo/app/core/__init__.py  |  远程 00e07e85835bb4c50745b98c2f7a4895  |  一致
-ae5dac6bb767f12128a09b33d5180791  repo/app/core/kms_client.py  |  远程 ae5dac6bb767f12128a09b33d5180791  |  一致
+b7c0114fdfd3479c0ecf4195d1e90b16  repo/app/core/kms_client.py  |  远程 b7c0114fdfd3479c0ecf4195d1e90b16  |  一致
 06e603e0670794b8339f937353db42ec  repo/app/core/kms_client_mock.py  |  远程 06e603e0670794b8339f937353db42ec  |  一致
 dd1457ba357045c18e07044f5660bbfe  repo/app/core/pool_credentials.py  |  远程 dd1457ba357045c18e07044f5660bbfe  |  一致
 6697dace690dee4eaae5cecc4656b47d  repo/app/core/secrets.py  |  远程 6697dace690dee4eaae5cecc4656b47d  |  一致
@@ -17,11 +18,11 @@ b61bf36c4eea18dcda0ce4859d4d7637  repo/app/core/startup.py  |  远程 b61bf36c4e
 be61d634fe4f77b1ecc98f2e605ec0fc  repo/app/main.py  |  远程 be61d634fe4f77b1ecc98f2e605ec0fc  |  一致
 95cc0bad29dc3a2034fd7e147fb4074b  repo/docs/rotation.md  |  远程 95cc0bad29dc3a2034fd7e147fb4074b  |  一致
 e0696ad1dc7a2aa8f51b13c33f4dde63  repo/pytest.ini  |  远程 e0696ad1dc7a2aa8f51b13c33f4dde63  |  一致
-01bd34e62fe43cf043d0ae4b11a8ea16  repo/README.md  |  远程 01bd34e62fe43cf043d0ae4b11a8ea16  |  一致
-9613354d8ec0eaacc200de9491d0df77  repo/requirements.txt  |  远程 9613354d8ec0eaacc200de9491d0df77  |  一致
-92078aa9fb937452d130359fa5199d32  repo/test.log  |  远程 92078aa9fb937452d130359fa5199d32  |  一致
+c4a01cb9aa1f8346e84bb1948eec6612  repo/README.md  |  远程 c4a01cb9aa1f8346e84bb1948eec6612  |  一致
+7a2b2a0be9061fd29a2f1a9c81f532c2  repo/requirements.txt  |  远程 7a2b2a0be9061fd29a2f1a9c81f532c2  |  一致
+26e4845153dd9d658776628faf526dea  repo/test.log  |  远程 26e4845153dd9d658776628faf526dea  |  一致
 46c183c7d098f8cd750565949e2d3ea4  repo/tests/conftest.py  |  远程 46c183c7d098f8cd750565949e2d3ea4  |  一致
-c0ebe96abfad81d45baff1311a310ab6  repo/tests/test_kms_client.py  |  远程 c0ebe96abfad81d45baff1311a310ab6  |  一致
+2f1d977eaabc774028bd0f35aa22babb  repo/tests/test_kms_client.py  |  远程 2f1d977eaabc774028bd0f35aa22babb  |  一致
 841709b602a5a21483934f60e54a84ff  repo/tests/test_no_leak.py  |  远程 841709b602a5a21483934f60e54a84ff  |  一致
 8bb358c2f3855b3cc583e0591f8c93ed  repo/tests/test_pool_rotation.py  |  远程 8bb358c2f3855b3cc583e0591f8c93ed  |  一致
 39a9d2359d2d038a37444e866ced5069  repo/tests/test_redis_rotation_integration.py  |  远程 39a9d2359d2d038a37444e866ced5069  |  一致
@@ -30,15 +31,19 @@ c0ebe96abfad81d45baff1311a310ab6  repo/tests/test_kms_client.py  |  远程 c0ebe
 ## 二、evidence-server/（本表自身 md5-parity-rework.txt 不列入）
 1d1b0710a007c80cf09dc65e6c41d524  evidence-server/md5-parity.txt
 af1006361b52df403b141412740c9447  evidence-server/pytest-remote.log
-d144d49670c12fad2d44f58cfe3e65fb  evidence-server/pytest-rework-local.log
-40874e00f78d9c42cf2587acf8282b66  evidence-server/pytest-rework-remote.log
+bc7a697f5a84a8d72c08f232819a5ec6  evidence-server/pytest-rework-local.log
+3df06eff659af97134b765406a7eb813  evidence-server/pytest-rework-remote.log
 1e860c201141d5101f62b0599611d19b  evidence-server/redis-rotation-remote.log
 33888ae3ef325c7addc58530e81e229c  evidence-server/remote-run-info.txt
+a2efff7e201fac5e7d335ee71dd1aeb3  evidence-server/sdk-signature-probe.log
 0e5ea948fb99d210b927270535aa8086  evidence-server/uvicorn-startup-8016.log
 #
 ## 三、结论
 - repo/：20 / 20 个文件本地待发布内容与远程实跑代码 md5 完全一致（逐行比对）。
-- 本地实跑（Python 3.14.3）用的是交付 repo/ 的逐字节副本（20 个文件 md5 一致）；repo/test.log 是该次实跑的输出本身，因此在实跑之后写入。
+- 本地实跑（Python 3.14.3；两个干净 venv：不装 SDK / 按 requirements.txt 装全量含 SDK）用的是交付 repo/ 的逐字节副本；
+  实跑当时 repo/test.log 仍是上一轮内容，实跑后把本次输出写入 repo/test.log（它是输出产物，不是被测代码），
+  其余 19 个文件与本次待发布内容 md5 完全一致；写入后的最终版本已上传远程并复跑（见上表远程列）。
+- 签名探针（evidence-server/sdk-signature-probe.log）跑的是写入 test.log 之后的最终副本，20 个文件与本次待发布内容 md5 完全一致。
 - evidence-server/pytest-rework-local.log 与 pytest-rework-remote.log 对应的就是本次待发布的内容。
 - evidence-server/md5-parity.txt 是上一轮（第三轮）提交的对照表；本次返工以本表为准。
 - 上一轮买家指出的问题：README.md / app/core/secrets.py / tests/conftest.py / tests/test_secrets.py 推送版带 UTF-8 BOM 且去 BOM 后 md5 仍不同；

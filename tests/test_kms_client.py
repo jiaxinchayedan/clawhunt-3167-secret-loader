@@ -296,8 +296,11 @@ def test_incomplete_sts_credentials_raise():
 
 
 def test_env_access_key_is_rejected(monkeypatch):
-    """环境里存在 ALIYUN_ACCESS_KEY_ID 时拒绝：SDK 会优先用它签名并丢掉 SecurityToken。"""
+    """两个环境变量都存在时拒绝：SDK 的 SignerFactory 会退回 AccessKeySigner 并丢掉 SecurityToken。"""
+    for name in ("ALIYUN_ACCESS_KEY_ID", "ALIYUN_ACCESS_KEY_SECRET"):
+        monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("ALIYUN_ACCESS_KEY_ID", "env-ak-placeholder")
+    monkeypatch.setenv("ALIYUN_ACCESS_KEY_SECRET", "env-sk-placeholder")
     sdk = _sdk()
     client = _client(sdk)
 
@@ -307,6 +310,33 @@ def test_env_access_key_is_rejected(monkeypatch):
     assert "ALIYUN_ACCESS_KEY_ID" in str(excinfo.value)
     assert sdk.client_builds == []
     assert sdk.requests == []
+
+
+@pytest.mark.parametrize("only_var", ["ALIYUN_ACCESS_KEY_ID", "ALIYUN_ACCESS_KEY_SECRET"])
+def test_single_env_access_key_still_uses_sts(monkeypatch, only_var):
+    """只设其中一个环境变量：不报错，仍走 STS 路径（与 SDK 的 SignerFactory 行为对齐）。
+
+    signer_factory.py:23-24 只在两个变量都非空时才退回 AccessKeySigner；只存在一个时 SDK 仍选
+    StsTokenSigner、RPC 请求照常带 SecurityToken，所以封装不能在这里 fail-fast（否则会复现买家
+    上一轮退回的「test/prod 下 get_secret 全部失败」）。
+    """
+    for name in ("ALIYUN_ACCESS_KEY_ID", "ALIYUN_ACCESS_KEY_SECRET"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv(only_var, "env-ak-placeholder")
+    sdk = _sdk()
+    client = _client(sdk)
+
+    versions = client.fetch_versions(CREDENTIAL_NAME)
+
+    assert versions == [KMS_CURRENT_VALUE, KMS_PREVIOUS_VALUE]
+    assert [r.params["VersionStage"] for r in sdk.requests] == ["ACSCurrent", "ACSPrevious"]
+    assert len(sdk.credentials) == 1
+    assert sdk.credentials[0].sts_token == FAKE_STS_TOKEN
+    assert len(sdk.client_builds) == 1
+    built = sdk.client_builds[0]
+    assert built["args"] == ()
+    assert "ak" not in built["kwargs"] and "secret" not in built["kwargs"]
+    assert built["kwargs"]["credential"] is sdk.credentials[0]
 
 
 def test_response_without_secret_data_raises():

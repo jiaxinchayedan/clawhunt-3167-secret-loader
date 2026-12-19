@@ -7,7 +7,11 @@ SQLAlchemy>=2.0
 redis>=5.0
 # 测试
 pytest>=8.0
+# test/prod 主路径的凭据管家调用需要（app/core/kms_client.py 的 _load_sdk() 在未安装时抛 KmsClientError）
+# 版本为 2026-12-19 实证过的版本（README「凭据管家 SDK 对接点」逐条对照的安装包源码即此版本）
+aliyun-python-sdk-core==2.16.1
+aliyun-python-sdk-kms==2.16.5
 
-# 说明：真实凭据管家 SDK（aliyun-python-sdk-core / aliyun-python-sdk-kms）只在生产环境需要，
-# app/core/kms_client.py 延迟导入它；测试注入假 SDK（tests/test_kms_client.py）并使用
-# app/core/kms_client_mock.py，不依赖也不安装该 SDK，不调用任何真实云服务。
+# 说明：测试不依赖真实 SDK——tests/test_kms_client.py 注入假 SDK（sdk= 参数）、其余用例用
+# app/core/kms_client_mock.py，不调用任何真实云服务；因此在**没有安装**上面两个 SDK 包的干净环境里
+# pytest 同样全绿（本地与远程均已实跑，见 evidence-server/pytest-rework-local.log）。

@@ -1,8 +1,19 @@
-# 本地实跑（返工后重跑，2026-12-19）
-# 环境：Windows / Python 3.14.3 / pytest 9.2.0；干净 venv，依赖全部来自 repo/requirements.txt
+# 本地实跑（返工第二轮修正后重跑，2026-12-19）
+# 环境：Windows / Python 3.14.3 / pytest 9.2.0；两个互相独立的干净 venv
+#   venv A（不装 SDK）：pip install -r <repo/requirements.txt 去掉 aliyun-python-sdk-core / aliyun-python-sdk-kms 两行后的其余依赖>
+#                       实测 importlib.util.find_spec("aliyunsdkcore") is None、find_spec("aliyunsdkkms") is None
+#   venv B（装 SDK）：pip install -r repo/requirements.txt（含 aliyun-python-sdk-core==2.16.1 / aliyun-python-sdk-kms==2.16.5）
 # 代码：从交付 repo/ 逐字节复制到临时目录后运行（20 个文件 md5 全部一致，无 BOM、LF）
 # 命令：python -m pytest -q --color=no tests/
 # 说明：未设置 CLAWHUNT_REDIS_TEST_HOST/PORT，需要真实 Redis 的集成用例按预期跳过
-# ---- 以下为 pytest 原始输出 ----
-..................s.......................................               [100%]
-57 passed, 1 skipped in 0.52s
+# 注：Windows 下管道输出为 CRLF，落盘时统一转为 LF（与交付目录其余文件一致），输出内容未作任何改动
+#
+# === 1) 不装 SDK 的干净 venv：pytest 原始输出 ===
+....................s.......................................             [100%]
+59 passed, 1 skipped in 0.74s
+
+#
+# === 2) 按 README 装全量依赖（含 SDK）的干净 venv：pytest 原始输出 ===
+....................s.......................................             [100%]
+59 passed, 1 skipped in 0.77s
+

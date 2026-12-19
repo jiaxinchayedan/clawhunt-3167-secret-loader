@@ -24,9 +24,10 @@ pytest -q tests/
 
 启动：`uvicorn app.main:app --host 127.0.0.1 --port 8000`
 
-`requirements.txt` 已包含运行与测试所需的全部第三方依赖（fastapi、uvicorn、SQLAlchemy、redis、pytest）。
-真实凭据管家 SDK（`aliyun-python-sdk-core` / `aliyun-python-sdk-kms`）**只在生产环境需要**：`app/core/kms_client.py`
-延迟导入它；测试用注入的假 SDK 与 `kms_client_mock`，不调用任何真实云服务（对接点见下方「凭据管家 SDK 对接点」）。
+`requirements.txt` 已包含运行与测试所需的全部第三方依赖（fastapi、uvicorn、SQLAlchemy、redis、pytest，以及
+test/prod 主路径要用的 `aliyun-python-sdk-core==2.16.1` / `aliyun-python-sdk-kms==2.16.5`）。`app/core/kms_client.py`
+延迟导入 SDK：没装时 test/prod 的 `get_secret` 会抛 `KmsClientError`。测试用注入的假 SDK 与 `kms_client_mock`，
+**不依赖也不安装该 SDK**，不调用任何真实云服务（对接点见下方「凭据管家 SDK 对接点」）。
 
 可选的真实 Redis 轮换验证（默认跳过）：
 
@@ -118,8 +119,8 @@ CLAWHUNT_REDIS_TEST_HOST=127.0.0.1 CLAWHUNT_REDIS_TEST_PORT=56379 pytest -q test
 
 ## 测试用例与对应关系
 
-`pytest -q tests/` 默认 **57 passed, 1 skipped**（跳过的是需要真实 Redis 的集成用例）。
-设置 `CLAWHUNT_REDIS_TEST_HOST/PORT` 后为 **58 passed**。
+`pytest -q tests/` 默认 **59 passed, 1 skipped**（跳过的是需要真实 Redis 的集成用例）。
+设置 `CLAWHUNT_REDIS_TEST_HOST/PORT` 后为 **60 passed**。
 
 | 用例 | 数量 | 对应要求 |
 | --- | --- | --- |
@@ -137,7 +138,7 @@ CLAWHUNT_REDIS_TEST_HOST=127.0.0.1 CLAWHUNT_REDIS_TEST_PORT=56379 pytest -q test
 | `test_secrets.py::test_prod_scan_catches_plaintext_in_common_password_variables` | 6 | 漏报补齐：PWD/PASS/AUTH/SIGN/DSN 与内联口令连接串 prod 启动失败 |
 | `test_secrets.py::test_prod_scan_accepts_urls_without_inline_password` | 3 | R1 边界：无内联口令的 URL 不判为明文 |
 | `test_pool_rotation.py`（5 个） | 5 | 数据库 `do_connect` 与 Redis `credential_provider` 下一次建连用新值、旧连接不受影响、重取失败沿用旧值、回归（不再传可调用对象当密码） |
-| `test_kms_client.py`（13 个） | 13 | 凭据管家客户端封装的请求参数断言（注入假 SDK）：两次 `GetSecretValue` 的 `SecretName` 与 `VersionStage`（`ACSCurrent` → `ACSPrevious`）、STS `SecurityToken` 与 endpoint 的应用、失败路径（无 endpoint / SDK 缺失 / 调用抛错 / previous 不存在 / STS 凭证不全 / 环境 AK 干扰 / 响应缺 `SecretData`）、test 与 prod 下 `SecretProvider` 经封装取到值 |
+| `test_kms_client.py`（15 个） | 15 | 凭据管家客户端封装的请求参数断言（注入假 SDK）：两次 `GetSecretValue` 的 `SecretName` 与 `VersionStage`（`ACSCurrent` → `ACSPrevious`）、STS `SecurityToken` 与 endpoint 的应用、失败路径（无 endpoint / SDK 缺失 / 调用抛错 / previous 不存在 / STS 凭证不全 / 两个环境 AK 同时存在 / 响应缺 `SecretData`）、只设一个环境 AK 时仍走 STS 路径（2 个参数化用例）、test 与 prod 下 `SecretProvider` 经封装取到值 |
 | `test_no_leak.py::test_no_credential_leak_in_logs_and_exceptions` | 1 | 验收 3：全部日志与异常文本（含通过用例被 `pytest.raises` 捕获的异常）搜不到**测试用到的全部虚构凭据值**（逐值统计，任一值命中即失败） |
 | `test_no_leak.py::test_scanner_detects_sentinel_in_captured_exception_text` | 1 | 扫描器自检：喂含哨兵值的异常文本必须命中 |
 | `test_no_leak.py::test_scan_set_covers_all_credential_values_used_in_tests` | 1 | 覆盖面：扫描集合必须包含测试源码里实际用到的全部虚构凭据值，缺一个即失败 |
@@ -161,7 +162,7 @@ Redis 用户名 `app-user`，以及 prod 明文扫描用例里的明文样本（
 | --- | --- | --- |
 | 凭据管家 endpoint | `KMS_ENDPOINT` | 待客户提供；封装已读取并设在每一个请求对象上 |
 | 实例 RAM 角色名 | `KMS_INSTANCE_RAM_ROLE` | 待客户提供；`StsCredentialProvider` 用它从实例元数据取 STS 临时凭证 |
-| 凭据管家 SDK | —— | 已按 `aliyun-python-sdk-core 2.16.1` + `aliyun-python-sdk-kms 2.16.5` 实证并实现（见下节）；生产环境自行安装，测试不依赖 |
+| 凭据管家 SDK | —— | 已按 `aliyun-python-sdk-core 2.16.1` + `aliyun-python-sdk-kms 2.16.5` 实证并实现（见下节），版本已 pin 进 `requirements.txt`；测试不依赖它（注入假 SDK） |
 | 区域 | —— | 默认 `cn-hangzhou`（STS 凭证里带 `RegionId` 时以它为准），客户确认后调整 |
 | 指标后端 | —— | 当前为进程内 `Counter`，可替换为 Prometheus 客户端 |
 
@@ -178,7 +179,7 @@ previous 取不到时只返回 `[current]` 并写一条只含凭据名与错误�
 | --- | --- | --- |
 | `AcsClient.__init__` **没有** `security_token` 参数 | `aliyunsdkcore/client.py:77`（签名：`ak, secret, region_id, auto_retry, max_retry_time, user_agent, port, connect_timeout, timeout, public_key_id, private_key, session_period, credential, debug, verify, pool_size, proxy`） | 传 `security_token=` 直接 `TypeError`（已实测） |
 | STS 凭证类型 | `aliyunsdkcore/auth/credentials.py:7` `StsTokenCredential(sts_access_key_id, sts_access_key_secret, sts_token)` | 封装用它承载 STS 的 AK/SK 与 SecurityToken |
-| 签名器选择 | `aliyunsdkcore/auth/signers/signer_factory.py:19-21`（ak/secret 非空 → `AccessKeySigner`）与 `:33-34`（`StsTokenCredential` → `StsTokenSigner`） | **只有不传 ak/secret** 才会带 SecurityToken；实测同时传 ak/secret 时签名器退回 `AccessKeySigner`，SecurityToken 丢失 |
+| 签名器选择 | `aliyunsdkcore/auth/signers/signer_factory.py:19-21`（ak/secret 非空 → `AccessKeySigner`）、`:23-28`（`ALIYUN_ACCESS_KEY_ID` 与 `ALIYUN_ACCESS_KEY_SECRET` **都**非 None → 用环境变量构造 `AccessKeySigner`，且该分支排在 credential 分支之前）与 `:33-34`（`StsTokenCredential` → `StsTokenSigner`） | **只有不传 ak/secret、且两个环境变量不同时存在**才会带 SecurityToken；实测同时传 ak/secret 时签名器退回 `AccessKeySigner`，SecurityToken 丢失（探针输出见 `evidence-server/sdk-signature-probe.log`） |
 | SecurityToken 怎么带上 | `aliyunsdkcore/auth/signers/sts_token_signer.py:33-40`（第 36 行 `request.add_query_param("SecurityToken", sts_cred.sts_token)`） | RPC 请求加 `SecurityToken` 查询参数；实测签名 URL 同时含 `SecurityToken=…` 与 STS 的 `AccessKeyId` |
 | 自定义 endpoint | `aliyunsdkcore/request.py:263` `AcsRequest.set_endpoint`；`aliyunsdkcore/client.py:321` 的 `_implementation_of_do_action` 在 `:330` 优先用 `request.endpoint` | `AcsClient` **没有** `set_endpoint`（只有 `add_endpoint`），所以 endpoint 设在每个请求对象上 |
 | 调用入口 | `aliyunsdkcore/client.py:495` `do_action_with_exception` | 内部 `set_accept_format('JSON')`，返回**字节串**；凭据值在响应 JSON 的 `SecretData` 字段（[官方文档](https://help.aliyun.com/document_detail/447561.html)） |
@@ -191,8 +192,10 @@ previous 取不到时只返回 `[current]` 并写一条只含凭据名与错误�
 两个刻意的 fail-fast 行为：
 
 - STS 凭证缺 `AccessKeyId` / `AccessKeySecret` / `SecurityToken` 任一项即抛 `KmsClientError`（不完整凭证签名必然被拒）。
-- 进程环境里存在 `ALIYUN_ACCESS_KEY_ID` / `ALIYUN_ACCESS_KEY_SECRET` 时抛 `KmsClientError`：SDK 的 SignerFactory
-  会优先用它签名并丢掉 STS 的 SecurityToken，悄悄变成长期 AccessKey 签名，与「只用实例 RAM 角色的 STS 临时凭证」冲突。
+- 进程环境里**同时**存在 `ALIYUN_ACCESS_KEY_ID` 与 `ALIYUN_ACCESS_KEY_SECRET` 时抛 `KmsClientError`：SDK 的 SignerFactory
+  （`signer_factory.py:23-28`，排在 credential 分支之前）会用这两个环境变量构造 `AccessKeySigner` 并丢掉 STS 的 SecurityToken，
+  悄悄变成长期 AccessKey 签名，与「只用实例 RAM 角色的 STS 临时凭证」冲突。**只设其中一个**时 SDK 仍走 `StsTokenSigner`
+  （SecurityToken 照常带上），封装不报错——触发条件与 SDK 源码逐字对齐（两个变量都 `is not None`，空字符串也算存在）。
 
 ## 本地跑测缓存（不随交付）
 
